@@ -17,3 +17,7 @@ env/
 
 # Raw datasets (including large Loghub dumps)
 data/raw/
+
+# Test & build caches
+.pytest_cache/
+*.egg-info/
