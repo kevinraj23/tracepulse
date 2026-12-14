@@ -17,6 +17,11 @@ from tracepulse.queue.base import JobNotFoundError, QueueRepository
 from tracepulse.queue.memory_queue import InMemoryQueue
 from tracepulse.queue.models import JobRecord
 from tracepulse.queue.postgres_queue import PostgresQueue
+from tracepulse.ratelimit import (
+    InMemoryTokenBucketLimiter,
+    RateLimiter,
+    RedisTokenBucketLimiter,
+)
 
 
 def _to_job_response(
@@ -51,14 +56,35 @@ def _resolve_queue(settings: Settings) -> tuple[QueueRepository, str]:
     )
 
 
+def _resolve_rate_limiter(settings: Settings) -> tuple[RateLimiter, str]:
+    if settings.redis_url:
+        return (
+            RedisTokenBucketLimiter(
+                settings.redis_url,
+                capacity=settings.rate_limit_capacity,
+                refill_per_sec=settings.rate_limit_refill_per_sec,
+            ),
+            "redis",
+        )
+    return (
+        InMemoryTokenBucketLimiter(
+            capacity=settings.rate_limit_capacity,
+            refill_per_sec=settings.rate_limit_refill_per_sec,
+        ),
+        "inmemory",
+    )
+
+
 def create_app(
     *,
     queue: QueueRepository | None = None,
+    rate_limiter: RateLimiter | None = None,
     settings: Settings | None = None,
 ) -> FastAPI:
     """Create a configured FastAPI application instance."""
     resolved_settings = settings or Settings.from_env()
     owns_queue = queue is None
+    owns_limiter = rate_limiter is None
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -69,8 +95,15 @@ def create_app(
             )
         else:
             active_queue, backend_name = _resolve_queue(resolved_settings)
+
+        if rate_limiter is not None:
+            active_limiter = rate_limiter
+        else:
+            active_limiter, _ = _resolve_rate_limiter(resolved_settings)
+
         active_queue.ensure_schema()
         application.state.queue = active_queue
+        application.state.rate_limiter = active_limiter
         application.state.backend = backend_name
         application.state.settings = resolved_settings
         try:
@@ -78,11 +111,16 @@ def create_app(
         finally:
             if owns_queue:
                 active_queue.close()
+            if owns_limiter:
+                active_limiter.close()
 
     app = FastAPI(title="TracePulse", version="0.1.0", lifespan=lifespan)
 
     def get_queue(request: Request) -> QueueRepository:
         return request.app.state.queue
+
+    def get_rate_limiter(request: Request) -> RateLimiter:
+        return request.app.state.rate_limiter
 
     def get_settings(request: Request) -> Settings:
         return request.app.state.settings
@@ -99,8 +137,16 @@ def create_app(
     def ingest_logs(
         payload: IngestRequest,
         q: QueueRepository = Depends(get_queue),
+        limiter: RateLimiter = Depends(get_rate_limiter),
         cfg: Settings = Depends(get_settings),
     ) -> IngestResponse:
+        decision = limiter.allow(payload.tenant_id, cost=1)
+        if not decision.allowed:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Tenant rate limit exceeded",
+                headers={"Retry-After": str(decision.retry_after_seconds)},
+            )
         job, deduplicated = q.enqueue(
             payload.tenant_id,
             payload.raw_logs,

@@ -13,6 +13,11 @@ dependencies = [
   "uvicorn[standard]>=0.30.0,<1.0",
   "psycopg2-binary>=2.9.9,<3.0",
   "pydantic>=2.7.0,<3.0",
+  "redis>=5.0.0,<6.0",
+  "drain3>=0.9.11,<1.0",
+  "scikit-learn>=1.5.0,<2.0",
+  "numpy>=1.26.0,<3.0",
+  "pandas>=2.2.0,<3.0",
 ]
 
 [tool.setuptools.packages.find]
@@ -23,4 +28,5 @@ pythonpath = ["src"]
 testpaths = ["tests"]
 markers = [
   "postgres: integration and SIGKILL chaos tests requiring a live PostgreSQL DATABASE_URL",
+  "redis: integration tests requiring a live Redis REDIS_URL",
 ]

@@ -1,5 +1,6 @@
 """Leased worker loop with heartbeat renewal and fencing-token safety."""
 
+from collections import Counter, defaultdict
 import logging
 import os
 import signal
@@ -8,7 +9,9 @@ import threading
 import time
 from typing import Any, Callable
 
+from tracepulse.anomaly.session_detector import extract_session_id
 from tracepulse.config import Settings
+from tracepulse.parsing.drain_parser import DrainLogParser
 from tracepulse.queue.base import QueueRepository, StaleFencingTokenError
 from tracepulse.queue.models import JobRecord
 from tracepulse.queue.postgres_queue import PostgresQueue
@@ -26,6 +29,34 @@ def default_process_logs(job: JobRecord) -> dict[str, Any]:
         "line_count": len(job.raw_logs),
         "error_lines": error_lines,
         "warn_lines": warn_lines,
+    }
+
+
+def drain_process_logs(
+    job: JobRecord,
+    *,
+    parser: DrainLogParser | None = None,
+) -> dict[str, Any]:
+    """Parse log lines via Drain into deterministic template hashes grouped by session."""
+    active_parser = parser or DrainLogParser()
+    template_counts: Counter[str] = Counter()
+    templates_by_id: dict[str, str] = {}
+    sessions: dict[str, list[str]] = defaultdict(list)
+
+    for line in job.raw_logs:
+        parsed = active_parser.parse_line(line)
+        template_counts[parsed.template_id] += 1
+        templates_by_id[parsed.template_id] = parsed.template
+        session_id = extract_session_id(line, fallback=f"job-{job.id}")
+        sessions[session_id].append(parsed.template_id)
+
+    baseline = default_process_logs(job)
+    return {
+        **baseline,
+        "unique_templates": len(templates_by_id),
+        "session_count": len(sessions),
+        "template_counts": dict(template_counts),
+        "templates": templates_by_id,
     }
 
 
@@ -182,7 +213,13 @@ def main() -> None:
         signal.signal(signal.SIGTERM, _handle_signal)
 
     try:
-        run_worker(queue, settings=cfg, stop_event=stop_event)
+        parser = DrainLogParser()
+        run_worker(
+            queue,
+            settings=cfg,
+            handler=lambda job: drain_process_logs(job, parser=parser),
+            stop_event=stop_event,
+        )
     finally:
         queue.close()
 
