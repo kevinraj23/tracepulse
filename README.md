@@ -6,7 +6,7 @@
 
 Crash-safe background job queue + hybrid log-anomaly & root-cause engine.
 
-> **Installation note:** Install directly from this repository (`git clone` + `pip install -e .`). This project is not published on PyPI under the name `tracepulse` (that PyPI name belongs to an unrelated project).
+> **Installation note:** Install directly from this repository (`git clone` + `pip install -e .`) or run via Docker Compose. This project is not published on PyPI under the name `tracepulse` (that PyPI name belongs to an unrelated project).
 
 ## Architecture
 
@@ -22,11 +22,28 @@ Crash-safe background job queue + hybrid log-anomaly & root-cause engine.
 - **Session Anomaly Detector (`src/tracepulse/anomaly/session_detector.py`)**: Groups events by session/block ID and flags structural outliers and unseen failure templates using `scikit-learn` `IsolationForest`.
 - **Loghub Benchmark Scripts (`benchmarks/`)**: Evaluation scripts (`eval_parsing.py`, `eval_anomaly.py`) for ground-truth Loghub datasets (grouping accuracy and session anomaly evaluation).
 
-## Local Setup & Testing
+## Quickstart with Docker Compose
+
+Run the full stack (`postgres:16`, `redis:7`, FastAPI API, and background worker):
 
 ```bash
 git clone https://github.com/kevinraj23/tracepulse.git
 cd tracepulse
+docker compose up --build
+```
+
+Verify the API:
+
+```bash
+curl http://localhost:8000/healthz
+curl -X POST http://localhost:8000/v1/ingest \
+  -H "Content-Type: application/json" \
+  -d '{"tenant_id": "demo", "raw_logs": ["081109 203615 148 INFO dfs.DataNode: Receiving block blk_101"]}'
+```
+
+## Local Setup & Testing
+
+```bash
 python -m venv .venv
 source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 pip install -r requirements.txt
@@ -41,9 +58,10 @@ pytest -v
 
 Place raw datasets in `data/raw/`. Log files and ZIP archives are excluded from Git via `.gitignore`.
 
-## Contributing
+## Changelog & Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, test commands, and pull request guidelines.
+- See [CHANGELOG.md](CHANGELOG.md) for release notes.
+- See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, test commands, and pull request guidelines.
 
 ## License
 
