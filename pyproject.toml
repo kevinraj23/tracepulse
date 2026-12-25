@@ -7,7 +7,19 @@ name = "tracepulse"
 version = "0.1.0"
 description = "Crash-safe background job queue and hybrid log-anomaly engine"
 readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.11"
+authors = [{ name = "Kevin R" }]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: System :: Logging",
+  "Topic :: System :: Distributed Computing",
+]
 dependencies = [
   "fastapi>=0.115.0,<1.0",
   "uvicorn[standard]>=0.30.0,<1.0",
@@ -19,6 +31,11 @@ dependencies = [
   "numpy>=1.26.0,<3.0",
   "pandas>=2.2.0,<3.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/kevinraj23/tracepulse"
+Repository = "https://github.com/kevinraj23/tracepulse"
+Issues = "https://github.com/kevinraj23/tracepulse/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
